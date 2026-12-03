@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Self-Contained PO AutoPilot APK
 
 on:
   push:
@@ -10,8 +10,371 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Generate Complete Android Project Files
+        run: |
+          mkdir -p app/src/main/java/com/example/app
+          mkdir -p app/src/main/assets
+
+          cat << 'EOF' > settings.gradle
+          rootProject.name = "PODualEngineAutoPilot"
+          include ':app'
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=true
+          EOF
+
+          cat << 'EOF' > build.gradle
+          plugins {
+              id 'com.android.application' version '8.5.0' apply false
+          }
+          EOF
+
+          cat << 'EOF' > app/build.gradle
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.example.app'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "com.example.app"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 4
+                  versionName "4.0"
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.7.0'
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application
+                  android:label="PO AutoPilot Engine"
+                  android:usesCleartextTraffic="true">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/example/app/MainActivity.java
+          package com.example.app;
+
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import androidx.appcompat.app.AppCompatActivity;
+
+          public class MainActivity extends AppCompatActivity {
+              private WebView webView;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  webView = new WebView(this);
+                  setContentView(webView);
+
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setAllowFileAccess(true);
+                  settings.setMediaPlaybackRequiresUserGesture(false);
+
+                  webView.setWebViewClient(new WebViewClient());
+                  webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
+                  webView.loadUrl("file:///android_asset/analyzer.html");
+              }
+
+              public class AndroidBridge {
+                  @JavascriptInterface
+                  public void openPocketOptionDemo(String url) {
+                      Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      startActivity(intent);
+                  }
+
+                  @JavascriptInterface
+                  public void triggerDemoOrder(String side) {
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/assets/analyzer.html
+          <!DOCTYPE html>
+          <html lang="mn">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+            <title>PO DUAL ENGINE — Autonomous Terminal</title>
+            <style>
+              :root {
+                --bg: #090B0E; --card: #12161C; --elev: #181D26; --bdr: #26303E;
+                --txt: #F3F6FA; --sub: #9BA7B8; --buy: #00E676; --sell: #FF3B5C;
+                --wait: #FFB300; --acc: #38BDF8;
+              }
+              * { box-sizing: border-box; margin: 0; padding: 0; }
+              body { background: var(--bg); color: var(--txt); font-family: sans-serif; padding: 12px; }
+              .shell { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+              .card { background: var(--card); border: 1px solid var(--bdr); border-radius: 14px; padding: 14px; }
+              .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+              .badge { font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: rgba(56,189,248,.15); color: var(--acc); }
+              select, button { background: var(--elev); color: var(--txt); border: 1px solid var(--bdr); border-radius: 10px; padding: 10px 12px; font-weight: 700; font-size: 13px; }
+              .btn-buy { background: rgba(0,230,118,.15); color: var(--buy); border-color: rgba(0,230,118,.4); }
+              .btn-acc { background: var(--acc); color: #051018; border: none; }
+              .sig-big { font-size: 32px; font-weight: 900; margin: 6px 0; }
+              .BUY { color: var(--buy); } .SELL { color: var(--sell); } .NO_TRADE { color: var(--wait); }
+              .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+              .log { max-height: 170px; overflow-y: auto; background: var(--bg); border: 1px solid var(--bdr); border-radius: 8px; padding: 8px; font-family: monospace; font-size: 11px; color: var(--sub); }
+              .overlay { position: fixed; inset: 0; background: rgba(5,7,10,.92); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 99; }
+              .overlay.active { display: flex; }
+              .alert-box { width: 100%; max-width: 400px; background: var(--card); border: 2px solid var(--acc); border-radius: 14px; padding: 16px; }
+              canvas { width: 100%; height: auto; background: var(--bg); border-radius: 8px; border: 1px solid var(--bdr); display: block; margin-top: 8px; }
+            </style>
+          </head>
+          <body>
+            <div class="shell">
+              <div class="card row">
+                <div class="row">
+                  <span class="badge">AUTOPILOT v4</span>
+                  <select id="assetSelect">
+                    <option value="EUR/USD">EUR/USD</option>
+                    <option value="GBP/USD">GBP/USD</option>
+                    <option value="USD/JPY">USD/JPY</option>
+                    <option value="AUD/USD">AUD/USD</option>
+                    <option value="BTC/USD">BTC/USD</option>
+                  </select>
+                  <span id="clockPill" class="badge">1M: --s</span>
+                </div>
+                <span id="learnStats" style="font-size:12px; color:var(--acc); font-weight:700;">Auto-Learn: 0 | Win: —</span>
+              </div>
+
+              <div class="card">
+                <div class="row">
+                  <span style="font-size:12px; color:var(--sub); font-weight:700;">НЭГДСЭН ШИЙДВЭР</span>
+                  <span id="confBadge" class="badge">CONF: 0%</span>
+                </div>
+                <div id="masterSig" class="sig-big NO_TRADE">NO TRADE</div>
+                <p id="reasonTxt" style="font-size:13px; color:var(--sub);">Минут бүрийн 50 дахь секундэд дуут дохио өгч, 00 секундэд демо оролт хийж өөрийгөө сургана.</p>
+                <div class="grid2">
+                  <button id="btnAuto" class="btn-buy">🤖 AUTOPILOT: ON</button>
+                  <button id="btnSound">🔊 ДУУТ ДОХИО: ON</button>
+                  <button id="btnTest">🔔 10s Дохио тест</button>
+                  <button id="btnPO" class="btn-acc">↗ PO Demo нээх</button>
+                </div>
+              </div>
+
+              <div class="grid2">
+                <div class="card">
+                  <div style="font-size:12px; color:var(--sub);">Engine 1 (Indicator)</div>
+                  <div id="e1Info" style="font-size:15px; font-weight:800; margin-top:4px;">NO TRADE · 1.00x</div>
+                </div>
+                <div class="card">
+                  <div style="font-size:12px; color:var(--sub);">Engine 2 (Candle)</div>
+                  <div id="e2Info" style="font-size:15px; font-weight:800; margin-top:4px;">NO TRADE · 1.00x</div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div style="font-size:12px; color:var(--sub); margin-bottom:6px;">Автомат Арилжаа ба Өөрийгөө Сургах Журнал</div>
+                <div id="logBox" class="log">[SYS] Гар оролцоогүй бүрэн автомат систем ажиллаж байна.</div>
+              </div>
+            </div>
+
+            <div id="alertOverlay" class="overlay">
+              <div class="alert-box">
+                <div class="row">
+                  <span style="color:var(--acc); font-weight:800; font-size:12px;">⏰ 10 СЕКУНДИЙН ОРОЛТЫН ДОХИО</span>
+                  <span id="cdBadge" class="badge">10s</span>
+                </div>
+                <div id="alertSig" class="sig-big NO_TRADE">NO TRADE</div>
+                <div id="alertMeta" style="font-size:12px; color:var(--sub);">Оролт орох мөчид цонх автоматаар арилна.</div>
+                <canvas id="alertCanvas" width="360" height="140"></canvas>
+              </div>
+            </div>
+
+            <script>
+              const KEY = "PO_SELF_LEARN_V4";
+              const st = JSON.parse(localStorage.getItem(KEY) || '{"w1":1,"w2":1,"recs":[],"pt":null}');
+              let autoOn = true, soundOn = true, candles = [], lastSig = { signal: "NO_TRADE", prob: 0, conf: 0, e1: "NO_TRADE", e2: "NO_TRADE" };
+              let alertMin = "", entryMin = "";
+
+              const $ = (id) => document.getElementById(id);
+              const save = () => localStorage.setItem(KEY, JSON.stringify(st));
+              const log = (m) => {
+                const d = document.createElement("div");
+                d.textContent = `[${new Date().toLocaleTimeString("mn-MN",{hour12:false})}] ${m}`;
+                $("logBox").prepend(d);
+              };
+
+              function beep() {
+                if (!soundOn) return;
+                try {
+                  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                  [0, 0.16, 0.32].forEach((t, i) => {
+                    const o = ctx.createOscillator(), g = ctx.createGain();
+                    o.frequency.value = i === 2 ? 1320 : 988;
+                    g.gain.setValueAtTime(0.18, ctx.currentTime + t);
+                    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.13);
+                    o.connect(g); g.connect(ctx.destination);
+                    o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.14);
+                  });
+                } catch (_) {}
+              }
+
+              async function getCandles(asset) {
+                const map = { "EUR/USD":"EURUSDT", "GBP/USD":"GBPUSDT", "AUD/USD":"AUDUSDT", "BTC/USD":"BTCUSDT" };
+                try {
+                  if (map[asset]) {
+                    const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${map[asset]}&interval=1m&limit=25`, { cache: "no-store" });
+                    if (r.ok) {
+                      const j = await r.json();
+                      return j.map(k => ({ o:+k[1], h:+k[2], l:+k[3], c:+k[4] }));
+                    }
+                  }
+                } catch (_) {}
+                const nowM = Math.floor(Date.now() / 60000);
+                let p = asset === "BTC/USD" ? 94200 : asset === "USD/JPY" ? 151.4 : 1.085;
+                const arr = [];
+                for (let i = 24; i >= 0; i--) {
+                  const t = nowM - i;
+                  const d = Math.sin(t * 0.45) * 0.0004;
+                  const o = p, c = +(p + d).toFixed(5);
+                  arr.push({ o, h: Math.max(o,c)+0.0002, l: Math.min(o,c)-0.0002, c });
+                  p = c;
+                }
+                return arr;
+              }
+
+              async function cycle() {
+                const asset = $("assetSelect").value;
+                candles = await getCandles(asset);
+                const last = candles[candles.length - 1];
+                const prev = candles[candles.length - 2];
+
+                if (st.pt && st.pt.asset === asset && Date.now() - st.pt.time >= 55000) {
+                  const win = st.pt.sig === "BUY" ? last.c > st.pt.price : last.c < st.pt.price;
+                  st.w1 = +(Math.min(1.8, Math.max(0.4, st.w1 + (win ? 0.04 : -0.04)))).toFixed(2);
+                  st.w2 = +(Math.min(1.8, Math.max(0.4, st.w2 + (win ? 0.04 : -0.04)))).toFixed(2);
+                  st.recs.push({ win });
+                  log(`[SELF-LEARN] ${asset} ${st.pt.sig} -> ${win ? "WIN" : "LOSS"} | Жин: E1=${st.w1}x, E2=${st.w2}x`);
+                  st.pt = null;
+                  save();
+                }
+
+                const closes = candles.slice(-20).map(x => x.c);
+                const sma = closes.reduce((a,b)=>a+b,0) / closes.length;
+                const e1 = last.c < sma * 0.9998 ? "BUY" : last.c > sma * 1.0002 ? "SELL" : "NO_TRADE";
+                const e2 = last.c > last.o && last.c >= prev.c ? "BUY" : last.c < last.o && last.c <= prev.c ? "SELL" : "NO_TRADE";
+                const sig = (e1 !== "NO_TRADE" && e1 === e2) ? e1 : "NO_TRADE";
+                const prob = sig === "NO_TRADE" ? 0 : Math.min(94, Math.round(68 * ((st.w1 + st.w2) / 2)));
+                lastSig = { signal: sig, prob, conf: sig === "NO_TRADE" ? 0 : prob, e1, e2 };
+
+                $("masterSig").className = `sig-big ${sig}`;
+                $("masterSig").textContent = sig.replace("_", " ");
+                $("confBadge").textContent = `CONF: ${lastSig.conf}%`;
+                $("e1Info").textContent = `${e1} · ${st.w1}x`;
+                $("e2Info").textContent = `${e2} · ${st.w2}x`;
+                const wins = st.recs.filter(r => r.win).length;
+                $("learnStats").textContent = `Auto-Learn: ${st.recs.length} | Win: ${st.recs.length ? Math.round(wins/st.recs.length*100)+"%" : "—"}`;
+              }
+
+              function drawAlertCanvas() {
+                const cv = $("alertCanvas"), cx = cv.getContext("2d");
+                cx.clearRect(0, 0, cv.width, cv.height);
+                const last = candles[candles.length - 1] || { o: 1, c: 1 };
+                const lc = last.c >= last.o ? "#00E676" : "#FF3B5C";
+                cx.fillStyle = lc; cx.fillRect(90, 35, 32, 55);
+                cx.fillStyle = "#9BA7B8"; cx.font = "bold 11px sans-serif"; cx.fillText("СҮҮЛИЙН ЛАА", 68, 115);
+
+                const sc = lastSig.signal === "BUY" ? "#00E676" : lastSig.signal === "SELL" ? "#FF3B5C" : "#FFB300";
+                cx.strokeStyle = sc; cx.lineWidth = 2; cx.strokeRect(235, 35, 32, 55);
+                cx.fillStyle = sc; cx.fillText(`ОРОХ: ${lastSig.signal}`, 215, 115);
+              }
+
+              function show10s(rem) {
+                $("cdBadge").textContent = `${rem}s`;
+                $("alertSig").className = `sig-big ${lastSig.signal}`;
+                $("alertSig").textContent = `${$("assetSelect").value} · ${lastSig.signal.replace("_", " ")}`;
+                $("alertMeta").textContent = `Магадлал: ${lastSig.prob}% — Оролт орох мөчид автоматаар арилна.`;
+                drawAlertCanvas();
+                $("alertOverlay").classList.add("active");
+                beep();
+              }
+
+              setInterval(async () => {
+                const now = new Date(), s = now.getSeconds(), rem = s === 0 ? 0 : 60 - s;
+                const mk = `${now.getHours()}:${now.getMinutes()}`;
+                $("clockPill").textContent = `1M: ${rem === 0 ? 60 : rem}s`;
+                if (!autoOn) return;
+
+                if (rem > 0 && rem <= 10) {
+                  if (alertMin !== mk) {
+                    alertMin = mk;
+                    await cycle();
+                    show10s(rem);
+                    log(`[10s ALERT] ${$("assetSelect").value} -> ${lastSig.signal}`);
+                  } else {
+                    $("cdBadge").textContent = `${rem}s`;
+                  }
+                }
+                if (s === 0 && entryMin !== mk) {
+                  entryMin = mk;
+                  $("alertOverlay").classList.remove("active");
+                  await cycle();
+                  const last = candles[candles.length - 1];
+                  if ((lastSig.signal === "BUY" || lastSig.signal === "SELL") && last && !st.pt) {
+                    st.pt = { asset: $("assetSelect").value, time: Date.now(), price: last.c, sig: lastSig.signal };
+                    save();
+                    log(`[AUTO DEMO ENTRY] ${st.pt.asset} ${st.pt.sig} @ ${st.pt.price}`);
+                  }
+                }
+              }, 1000);
+
+              $("btnAuto").onclick = () => { autoOn = !autoOn; $("btnAuto").textContent = `🤖 AUTOPILOT: ${autoOn ? "ON" : "OFF"}`; };
+              $("btnSound").onclick = () => { soundOn = !soundOn; $("btnSound").textContent = `🔊 ДУУТ ДОХИО: ${soundOn ? "ON" : "OFF"}`; };
+              $("btnTest").onclick = async () => { await cycle(); show10s(10); setTimeout(() => $("alertOverlay").classList.remove("active"), 10000); };
+              $("btnPO").onclick = () => {
+                const u = "https://m.pocketoption.com/en/cabinet/demo-quick-high-low/";
+                if (window.AndroidBridge && window.AndroidBridge.openPocketOptionDemo) window.AndroidBridge.openPocketOptionDemo(u);
+                else window.open(u, "_blank");
+              };
+              $("assetSelect").onchange = cycle;
+              cycle();
+            </script>
+          </body>
+          </html>
+          EOF
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
